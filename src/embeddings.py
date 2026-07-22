@@ -6,7 +6,6 @@ Soporta:
 - LM Studio (local)
 """
 
-from langchain_openai import OpenAIEmbeddings
 from langchain_huggingface import HuggingFaceEmbeddings
 
 from .config import (
