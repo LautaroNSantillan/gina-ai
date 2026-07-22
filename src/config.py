@@ -1,28 +1,69 @@
 """
-Configuración de conexión a LM Studio (servidor local, compatible con
-la API de OpenAI). Ajustá estos valores según lo que tengas cargado
-en LM Studio -> pestaña "Developer"/servidor.
+Configuración general del proyecto.
+
+LLM:
+- Groq (principal)
+- Gemini (fallback/opcional)
+
+Embeddings:
+- HuggingFace
 """
 
 import os
-
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# URL del servidor local de LM Studio (por defecto no hace falta tocarla)
-LMSTUDIO_BASE_URL = os.getenv("LMSTUDIO_BASE_URL", "http://localhost:1234/v1")
 
-# LM Studio no valida esta key, pero la librería openai exige que
-# el campo no esté vacío.
-LMSTUDIO_API_KEY = "lm-studio"
+# =========================
+# LLM PROVIDER
+# =========================
 
-# Nombre EXACTO del modelo de chat cargado en LM Studio. Lo ves en la
-# barra superior de LM Studio o en la pestaña del servidor.
-LMSTUDIO_CHAT_MODEL = os.getenv("LMSTUDIO_CHAT_MODEL", "REEMPLAZAR-nombre-del-modelo-de-chat")
+LLM_PROVIDER = os.getenv(
+    "LLM_PROVIDER",
+    "groq"
+)
 
-# Nombre EXACTO del modelo de embeddings cargado en LM Studio
-# (ej. "text-embedding-nomic-embed-text-v1.5").
-LMSTUDIO_EMBEDDING_MODEL = os.getenv(
-    "LMSTUDIO_EMBEDDING_MODEL", "REEMPLAZAR-nombre-del-modelo-de-embeddings"
+
+# =========================
+# GROQ
+# =========================
+
+GROQ_API_KEY = os.getenv(
+    "GROQ_API_KEY"
+)
+
+GROQ_MODEL = os.getenv(
+    "GROQ_MODEL",
+    "llama-3.3-70b-versatile"
+)
+
+
+# =========================
+# GEMINI
+# =========================
+
+GEMINI_API_KEY = os.getenv(
+    "GEMINI_API_KEY"
+)
+
+GEMINI_MODEL = os.getenv(
+    "GEMINI_MODEL",
+    "gemini-2.0-flash"
+)
+
+
+# =========================
+# EMBEDDINGS
+# =========================
+
+EMBEDDING_PROVIDER = os.getenv(
+    "EMBEDDING_PROVIDER",
+    "huggingface"
+)
+
+
+HF_EMBEDDING_MODEL = os.getenv(
+    "HF_EMBEDDING_MODEL",
+    "sentence-transformers/all-MiniLM-L6-v2"
 )

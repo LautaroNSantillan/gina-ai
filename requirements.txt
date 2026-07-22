@@ -1,8 +1,16 @@
 langchain==0.3.*
 langchain-community==0.3.*
-langchain-openai>=0.2
+langchain-openai==0.3.*
 langchain-text-splitters==0.3.*
+
+
+langchain-groq
+langchain-google-genai
+
+sentence-transformers
+
 faiss-cpu
 pymupdf
 streamlit
+
 python-dotenv==1.*
