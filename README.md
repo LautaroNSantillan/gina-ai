@@ -4,6 +4,10 @@ Agente de IA que responde preguntas en lenguaje natural sobre el
 *Global Strategy for Asthma Management and Prevention (GINA) 2026*,
 usando RAG (Retrieval-Augmented Generation) sobre el PDF oficial.
 
+<img src="https://drive.google.com/uc?export=view&id=1lNAVCmNf2yWzCtxeUBh_yMOdIKCbthma" alt="gina-ai">
+
+<img src="https://drive.google.com/uc?export=view&id=1D_C3nR38_bNYoCAVotopY6Iqbx7TR4Gv" alt="gina-ai">
+
 ## Arquitectura
 
 ```
