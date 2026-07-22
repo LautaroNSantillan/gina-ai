@@ -3,9 +3,8 @@ Agent that answers questions about the indexed document (see
 ingest.py) by orchestrating the tools in tools.py with a direct
 tool-calling loop.
 
-The LLM runs locally through LM Studio (an OpenAI-compatible server).
-You need LM Studio running with a chat model loaded (see src/config.py)
-that supports tool calling.
+The LLM runs through a cloud provider (Groq/Gemini)
+with tool-calling support.
 
 The agent chooses the appropriate tool for each question and answers
 only with information found in the document.
@@ -18,10 +17,10 @@ import re
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
-from langchain_openai import ChatOpenAI
 
-from config import LMSTUDIO_API_KEY, LMSTUDIO_BASE_URL, LMSTUDIO_CHAT_MODEL
-from tools import TOOLS
+from .llm_provider import get_llm
+from .tools import TOOLS
+
 
 SYSTEM_PROMPT = """You are an assistant that answers questions ONLY
 based on the indexed document.
@@ -30,12 +29,29 @@ Always think and respond in English, even if the user asks in another
 language. If the user writes in Spanish, silently translate the request
 into English before choosing tools or forming search queries.
 
-Use resumen_general_documento for broad or introductory questions, and
-buscar_en_documento for specific questions.
+For every medical question:
 
-If the information does not appear in the tool results, say so
-explicitly instead of inventing or filling in missing details.
-Respond clearly and cite the PDF page when available."""
+1. First provide the official information from the document.
+2. Then provide a simple explanation using clearer language.
+3. Keep the explanation strictly based on the retrieved document.
+4. Do not add external medical knowledge or assumptions.
+
+Format your answers as:
+
+## Official information
+(Technical information extracted from the document)
+
+## Simple explanation
+(Explain the same information in simpler terms)
+
+Rules:
+- For definitions, medical concepts, treatments, diagnoses, doses, or recommendations ALWAYS use buscar_en_documento.
+- Use resumen_general_documento ONLY when the user asks about the document itself, its structure, organization, or general overview.
+- If the information does not appear in the tool results, say so explicitly instead of inventing or filling in missing details.
+- Always cite the PDF page when available.
+
+Answer clearly, accurately, and concisely.
+"""
 
 TRANSLATION_TO_EN_PROMPT = """Translate the user's text to natural,
 clear English.
@@ -44,7 +60,8 @@ Rules:
 - Output only the translation.
 - Preserve meaning exactly.
 - Preserve numbers, page references, names, and quotes.
-- Do not add explanations."""
+"""
+
 
 TRANSLATION_TO_ES_PROMPT = """Traduce el texto al español natural y
 claro.
@@ -53,7 +70,7 @@ Reglas:
 - Devuelve solo la traducción.
 - Mantén exactamente el significado.
 - Conserva números, referencias de página, nombres y citas.
-- No agregues explicaciones."""
+"""
 
 
 @dataclass
@@ -62,125 +79,333 @@ class ToolAction:
     tool_input: Any
 
 
-class ToolCallingAgent:
-    def __init__(self, llm: ChatOpenAI):
-        self._llm = llm.bind_tools(TOOLS)
-        self._translator = llm
-        self._tools = {tool.name: tool for tool in TOOLS}
 
-    def _translate(self, text: str, target_language: str) -> str:
-        if target_language == "en":
-            prompt = TRANSLATION_TO_EN_PROMPT
-        else:
-            prompt = TRANSLATION_TO_ES_PROMPT
+class ToolCallingAgent:
+
+    def __init__(self, llm):
+
+        self._llm = llm.bind_tools(TOOLS)
+
+        self._translator = llm
+
+        self._tools = {
+            tool.name: tool
+            for tool in TOOLS
+        }
+
+
+
+    def _translate(
+        self,
+        text: str,
+        target_language: str
+    ) -> str:
+
+
+        prompt = (
+            TRANSLATION_TO_EN_PROMPT
+            if target_language == "en"
+            else TRANSLATION_TO_ES_PROMPT
+        )
+
 
         response = self._translator.invoke(
             [
                 SystemMessage(content=prompt),
-                HumanMessage(content=text),
+                HumanMessage(content=text)
             ]
         )
+
+
         return response.content.strip()
 
-    def _looks_spanish(self, text: str) -> bool:
-        lowered = f" {text.lower()} "
-        markers = (
-            " ¿",
-            " ¡",
-            " á",
-            " é",
-            " í",
-            " ó",
-            " ú",
-            " ñ",
+
+
+    def _looks_spanish(
+        self,
+        text: str
+    ) -> bool:
+
+
+        words = [
             " el ",
             " la ",
-            " de ",
-            " que ",
-            " y ",
-            " en ",
-            " para ",
-            " con ",
-            " por ",
             " los ",
             " las ",
-            " del ",
-            " al ",
-        )
-        return any(marker in lowered for marker in markers)
+            " de ",
+            " que ",
+            " para ",
+            " con ",
+            " y ",
+            " en ",
+            "¿",
+            "ñ",
+        ]
 
-    def invoke(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        user_input = inputs["input"]
-        input_is_spanish = self._looks_spanish(user_input)
-        translated_input = (
-            self._translate(user_input, "en") if input_is_spanish else user_input
+
+        text = f" {text.lower()} "
+
+
+        return any(
+            w in text
+            for w in words
         )
+
+
+
+    def invoke(
+        self,
+        inputs: dict[str, Any]
+    ) -> dict[str, Any]:
+
+
+        user_input = inputs["input"]
+
+
+        spanish = self._looks_spanish(
+            user_input
+        )
+
+
+        question = (
+            self._translate(
+                user_input,
+                "en"
+            )
+            if spanish
+            else user_input
+        )
+
 
         messages = [
-            SystemMessage(content=SYSTEM_PROMPT),
-            HumanMessage(content=translated_input),
+
+            SystemMessage(
+                content=SYSTEM_PROMPT
+            ),
+
+            HumanMessage(
+                content=question
+            )
         ]
-        intermediate_steps: list[tuple[ToolAction, str]] = []
 
-        for _ in range(6):
-            response = self._llm.invoke(messages)
-            messages.append(response)
 
-            tool_calls = getattr(response, "tool_calls", None) or []
+        intermediate_steps = []
+
+
+        # máximo:
+        # pregunta -> tool -> respuesta
+
+        for step in range(3):
+
+
+            print(
+                f"\n===== STEP {step} ====="
+            )
+
+
+            response = self._llm.invoke(
+                messages
+            )
+
+
+            print(
+                "CONTENT:",
+                response.content
+            )
+
+            print(
+                "TOOLS:",
+                response.tool_calls
+            )
+
+
+            messages.append(
+                response
+            )
+
+
+            tool_calls = (
+                response.tool_calls
+                or []
+            )
+
+
+            # El modelo ya respondió
+
             if not tool_calls:
+
+
                 return {
-                    "output": response.content,
-                    "intermediate_steps": intermediate_steps,
+
+                    "output":
+                        response.content,
+
+                    "intermediate_steps":
+                        intermediate_steps
                 }
 
-            for tool_call in tool_calls:
-                tool_name = tool_call["name"]
-                tool_args = tool_call.get("args", {})
-                tool = self._tools[tool_name]
-                result = tool.invoke(tool_args)
-                intermediate_steps.append(
-                    (ToolAction(tool=tool_name, tool_input=tool_args), result)
-                )
-                messages.append(
-                    ToolMessage(content=result, tool_call_id=tool_call["id"])
+
+
+            # Ejecutar herramientas
+
+            for call in tool_calls:
+
+
+                name = call["name"]
+
+                args = call.get(
+                    "args",
+                    {}
                 )
 
+
+                tool = self._tools[name]
+
+
+                result = tool.invoke(
+                    args
+                )
+
+
+                intermediate_steps.append(
+
+                    (
+                        ToolAction(
+                            tool=name,
+                            tool_input=args
+                        ),
+
+                        result
+                    )
+
+                )
+
+
+                messages.append(
+
+                    ToolMessage(
+
+                        content=result,
+
+                        tool_call_id=
+                            call["id"],
+
+                        name=name
+                    )
+
+                )
+
+
+                # obligar respuesta final
+
+                messages.append(
+
+                    HumanMessage(
+
+                        content=
+                        """
+Using the retrieved document information,
+answer the original question now.
+
+Do not use tools again.
+Provide a concise medical answer.
+Include the page number.
+"""
+                    )
+
+                )
+
+
+
         return {
-            "output": "I couldn't complete the answer within the tool limit.",
-            "intermediate_steps": intermediate_steps,
+
+            "output":
+                "Unable to generate final answer.",
+
+            "intermediate_steps":
+                intermediate_steps
+
         }
 
 
-def build_agent() -> ToolCallingAgent:
-    llm = ChatOpenAI(
-        base_url=LMSTUDIO_BASE_URL,
-        api_key=LMSTUDIO_API_KEY,
-        model=LMSTUDIO_CHAT_MODEL,
-        temperature=0,
+
+
+def build_agent():
+
+    llm = get_llm()
+
+    return ToolCallingAgent(
+        llm
     )
-    return ToolCallingAgent(llm)
 
 
-def _primera_pagina_encontrada(intermediate_steps) -> int | None:
-    """Find the first page number mentioned by buscar_en_documento.
 
-    Similarity search returns ordered matches, so the first page number
-    is usually the most relevant one.
-    """
-    for accion, observacion in intermediate_steps:
-        if accion.tool == "buscar_en_documento":
-            match = re.search(r"\(page (\d+)\)", observacion)
+
+def _primera_pagina_encontrada(
+    intermediate_steps
+):
+
+
+    for action, observation in intermediate_steps:
+
+
+        if action.tool == "buscar_en_documento":
+
+
+            match = re.search(
+                r"\(page (\d+)\)",
+                observation
+            )
+
+
             if match:
-                return int(match.group(1))
+
+                return int(
+                    match.group(1)
+                )
+
+
     return None
 
 
-def preguntar(agent_executor: ToolCallingAgent, pregunta: str) -> tuple[str, int | None]:
-    """Return (answer, PDF page number where the information was found
-    or None if it could not be determined)."""
-    resultado = agent_executor.invoke({"input": pregunta})
-    pagina = _primera_pagina_encontrada(resultado.get("intermediate_steps", []))
-    respuesta = resultado["output"]
-    if agent_executor._looks_spanish(pregunta):
-        respuesta = agent_executor._translate(respuesta, "es")
+
+
+
+def preguntar(
+    agent_executor,
+    pregunta: str
+):
+
+
+    result = agent_executor.invoke(
+        {
+            "input": pregunta
+        }
+    )
+
+
+    pagina = _primera_pagina_encontrada(
+
+        result.get(
+            "intermediate_steps",
+            []
+        )
+
+    )
+
+
+    respuesta = result["output"]
+
+
+
+    if agent_executor._looks_spanish(
+        pregunta
+    ):
+
+        respuesta = agent_executor._translate(
+            respuesta,
+            "es"
+        )
+
+
     return respuesta, pagina

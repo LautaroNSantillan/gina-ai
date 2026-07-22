@@ -1,0 +1,17 @@
+venv/
+__pycache__/
+*.pyc
+
+.git/
+
+.cache/
+huggingface/
+.huggingface/
+
+models/
+model/
+*.bin
+*.safetensors
+
+*.log
+.streamlit/secrets.toml

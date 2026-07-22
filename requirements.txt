@@ -1,8 +1,30 @@
-langchain==0.3.*
-langchain-community==0.3.*
-langchain-openai>=0.2
-langchain-text-splitters==0.3.*
-faiss-cpu
-pymupdf
-streamlit
-python-dotenv==1.*
+﻿# Core LangChain
+langchain==0.3.30
+langchain-community==0.3.31
+langchain-core==0.3.86
+langchain-text-splitters==0.3.11
+
+# LLM providers
+langchain-google-genai==2.1.12
+langchain-groq==0.3.8
+
+# Embeddings
+langchain-huggingface==0.1.2
+
+# Vector database
+faiss-cpu==1.14.3
+
+# PDF
+pymupdf==1.28.0
+
+# App
+streamlit==1.60.0
+
+# Environment
+python-dotenv==1.2.2
+
+# Utilities
+numpy==2.5.1
+pydantic==2.13.4
+requests==2.34.2
+tqdm==4.69.0

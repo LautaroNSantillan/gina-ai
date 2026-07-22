@@ -2,11 +2,19 @@
 Streamlit App: GINA 2026 RAG Chat + PDF Viewer
 """
 
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
+if str(ROOT_DIR) not in sys.path:
+    sys.path.append(str(ROOT_DIR))
+
 from pathlib import Path
 import fitz
 import streamlit as st
 
-from agent import build_agent, preguntar
+from src.agent import build_agent, preguntar
 
 # =========================
 # CONFIG
