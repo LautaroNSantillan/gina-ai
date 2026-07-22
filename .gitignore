@@ -1,5 +1,9 @@
 # Byte-compiled / optimized / DLL files
 
+faiss_index/
+*.faiss
+*.pkl
+
 **pycache**/
 *.py[cod]
 *$py.class
