@@ -17,8 +17,7 @@ import fitz
 import streamlit as st
 from agent import build_agent, preguntar
 
-st.set_page_config(page_title="Alura Agent - GINA 2026", page_icon="🫁", layout="wide")
-st.caption("English / Español")
+st.set_page_config(page_title="AI Agent - GINA 2026", page_icon="🫁", layout="wide")
 
 AGENT_SESSION_VERSION = "2026-07-22-1"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -73,7 +72,7 @@ with col_pdf:
 
 with col_chat:
     st.subheader("💬 Questions")
-    st.caption("The agent answers only with what it finds in the document.")
+    st.caption("🌐 English / Español • The agent answers only with what it finds in the document.")
 
     if st.session_state.get("agent_session_version") != AGENT_SESSION_VERSION:
         st.session_state.agent_executor = build_agent()
