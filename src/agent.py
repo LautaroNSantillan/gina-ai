@@ -65,15 +65,20 @@ class ToolAction:
     tool_input: Any
 
 
+
 class ToolCallingAgent:
 
     def __init__(self, llm):
+
         self._llm = llm.bind_tools(TOOLS)
+
         self._translator = llm
+
         self._tools = {
             tool.name: tool
             for tool in TOOLS
         }
+
 
 
     def _translate(
@@ -82,54 +87,56 @@ class ToolCallingAgent:
         target_language: str
     ) -> str:
 
-        if target_language == "en":
-            prompt = TRANSLATION_TO_EN_PROMPT
-        else:
-            prompt = TRANSLATION_TO_ES_PROMPT
+
+        prompt = (
+            TRANSLATION_TO_EN_PROMPT
+            if target_language == "en"
+            else TRANSLATION_TO_ES_PROMPT
+        )
 
 
         response = self._translator.invoke(
             [
                 SystemMessage(content=prompt),
-                HumanMessage(content=text),
+                HumanMessage(content=text)
             ]
         )
+
 
         return response.content.strip()
 
 
-    def _looks_spanish(self, text: str) -> bool:
 
-        lowered = f" {text.lower()} "
+    def _looks_spanish(
+        self,
+        text: str
+    ) -> bool:
 
-        markers = (
-            " ¿",
-            " ¡",
-            " á",
-            " é",
-            " í",
-            " ó",
-            " ú",
-            " ñ",
+
+        words = [
             " el ",
             " la ",
-            " de ",
-            " que ",
-            " y ",
-            " en ",
-            " para ",
-            " con ",
-            " por ",
             " los ",
             " las ",
-            " del ",
-            " al ",
-        )
+            " de ",
+            " que ",
+            " para ",
+            " con ",
+            " y ",
+            " en ",
+            "¿",
+            "ñ",
+        ]
+
+
+        text = f" {text.lower()} "
+
 
         return any(
-            marker in lowered
-            for marker in markers
+            w in text
+            for w in words
         )
+
 
 
     def invoke(
@@ -137,152 +144,226 @@ class ToolCallingAgent:
         inputs: dict[str, Any]
     ) -> dict[str, Any]:
 
+
         user_input = inputs["input"]
 
-        input_is_spanish = self._looks_spanish(
+
+        spanish = self._looks_spanish(
             user_input
         )
 
 
-        translated_input = (
+        question = (
             self._translate(
                 user_input,
                 "en"
             )
-            if input_is_spanish
+            if spanish
             else user_input
         )
 
 
         messages = [
+
             SystemMessage(
                 content=SYSTEM_PROMPT
             ),
+
             HumanMessage(
-                content=translated_input
-            ),
+                content=question
+            )
         ]
 
 
         intermediate_steps = []
 
 
-        for _ in range(6):
+        # máximo:
+        # pregunta -> tool -> respuesta
 
-            print(f"\n===== STEP {step} =====")
+        for step in range(3):
 
-            response = self._llm.invoke(messages)
 
-            print("CONTENT:")
-            print(response.content)
+            print(
+                f"\n===== STEP {step} ====="
+            )
 
-            print("TOOL CALLS:")
-            print(response.tool_calls)
 
-            messages.append(response)
+            response = self._llm.invoke(
+                messages
+            )
+
+
+            print(
+                "CONTENT:",
+                response.content
+            )
+
+            print(
+                "TOOLS:",
+                response.tool_calls
+            )
+
+
+            messages.append(
+                response
+            )
 
 
             tool_calls = (
-                getattr(
-                    response,
-                    "tool_calls",
-                    None
-                )
+                response.tool_calls
                 or []
             )
 
 
+            # El modelo ya respondió
+
             if not tool_calls:
 
+
                 return {
-                    "output": response.content,
-                    "intermediate_steps": intermediate_steps,
+
+                    "output":
+                        response.content,
+
+                    "intermediate_steps":
+                        intermediate_steps
                 }
 
 
-            for tool_call in tool_calls:
 
-                tool_name = tool_call["name"]
+            # Ejecutar herramientas
 
-                tool_args = tool_call.get(
+            for call in tool_calls:
+
+
+                name = call["name"]
+
+                args = call.get(
                     "args",
                     {}
                 )
 
 
-                tool = self._tools[tool_name]
+                tool = self._tools[name]
 
 
                 result = tool.invoke(
-                    tool_args
+                    args
                 )
 
 
                 intermediate_steps.append(
+
                     (
                         ToolAction(
-                            tool=tool_name,
-                            tool_input=tool_args,
+                            tool=name,
+                            tool_input=args
                         ),
-                        result,
+
+                        result
                     )
+
                 )
 
 
                 messages.append(
+
                     ToolMessage(
+
                         content=result,
-                        tool_call_id=tool_call["id"],
+
+                        tool_call_id=
+                            call["id"],
+
+                        name=name
                     )
+
                 )
 
 
+                # obligar respuesta final
+
+                messages.append(
+
+                    HumanMessage(
+
+                        content=
+                        """
+Using the retrieved document information,
+answer the original question now.
+
+Do not use tools again.
+Provide a concise medical answer.
+Include the page number.
+"""
+                    )
+
+                )
+
+
+
         return {
-            "output": "I couldn't complete the answer within the tool limit.",
-            "intermediate_steps": intermediate_steps,
+
+            "output":
+                "Unable to generate final answer.",
+
+            "intermediate_steps":
+                intermediate_steps
+
         }
 
 
 
-def build_agent() -> ToolCallingAgent:
+
+def build_agent():
 
     llm = get_llm()
 
-    return ToolCallingAgent(llm)
+    return ToolCallingAgent(
+        llm
+    )
+
 
 
 
 def _primera_pagina_encontrada(
     intermediate_steps
-) -> int | None:
+):
 
-    """
-    Find first page number mentioned
-    by buscar_en_documento.
-    """
 
-    for accion, observacion in intermediate_steps:
+    for action, observation in intermediate_steps:
 
-        if accion.tool == "buscar_en_documento":
+
+        if action.tool == "buscar_en_documento":
+
 
             match = re.search(
                 r"\(page (\d+)\)",
-                observacion
+                observation
             )
 
+
             if match:
-                return int(match.group(1))
+
+                return int(
+                    match.group(1)
+                )
+
 
     return None
 
 
 
-def preguntar(
-    agent_executor: ToolCallingAgent,
-    pregunta: str
-) -> tuple[str, int | None]:
 
-    resultado = agent_executor.invoke(
+
+def preguntar(
+    agent_executor,
+    pregunta: str
+):
+
+
+    result = agent_executor.invoke(
         {
             "input": pregunta
         }
@@ -290,19 +371,23 @@ def preguntar(
 
 
     pagina = _primera_pagina_encontrada(
-        resultado.get(
+
+        result.get(
             "intermediate_steps",
             []
         )
+
     )
 
 
-    respuesta = resultado["output"]
+    respuesta = result["output"]
+
 
 
     if agent_executor._looks_spanish(
         pregunta
     ):
+
         respuesta = agent_executor._translate(
             respuesta,
             "es"
