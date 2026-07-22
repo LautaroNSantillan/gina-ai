@@ -116,15 +116,15 @@ with col_chat:
         if st.button("🫁 What is asthma?"):
             pregunta = "What is asthma?"
 
-        if st.button("💊 First line treatment?"):
-            pregunta = "What is the first line treatment for asthma?"
+        if st.button("📊 How many steps does asthma treatment have?"):
+            pregunta = "How many treatment steps are defined in the GINA guidelines and give a brief explanation of each?"
 
     with col2:
         if st.button("🚨 Asthma exacerbation management"):
             pregunta = "How to act in an asthma exacerbation?"
 
-        if st.button("📊 Diagnosis criteria"):
-            pregunta = "How is asthma diagnosed?"
+        if st.button("💊 Overview of asthma medications"):
+            pregunta = "Give an overview of the main pharmacological treatments used in asthma according to GINA"
 
     # -------------------------
     # CHAT HISTORY
