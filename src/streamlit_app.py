@@ -1,116 +1,178 @@
 """
-Interactive Streamlit UI: the PDF on the left (jumping automatically
-to the page where the agent found the answer), and the chat on the
-right.
-
-Usage:
-    streamlit run src/streamlit_app.py
-
-Run this AFTER generating the FAISS index with ingest.py.
+Streamlit App: GINA 2026 RAG Chat + PDF Viewer
 """
 
-from __future__ import annotations
-
 from pathlib import Path
-
 import fitz
 import streamlit as st
+
 from agent import build_agent, preguntar
 
-st.set_page_config(page_title="AI Agent - GINA 2026", page_icon="🫁", layout="wide")
+# =========================
+# CONFIG
+# =========================
+st.set_page_config(
+    page_title="GINA 2026 AI Assistant",
+    page_icon="🫁",
+    layout="wide"
+)
 
-AGENT_SESSION_VERSION = "2026-07-22-1"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
+st.title("🫁 GINA 2026 AI Assistant")
+st.caption("AI-powered clinical assistant for asthma guidelines")
 
-@st.cache_data(show_spinner=False)
-def _leer_pdf(ruta: str) -> bytes:
+# =========================
+# SESSION STATE
+# =========================
+if "pagina_actual" not in st.session_state:
+    st.session_state.pagina_actual = None
+
+if "historial" not in st.session_state:
+    st.session_state.historial = []
+
+if "agent_executor" not in st.session_state:
+    with st.spinner("Loading AI agent..."):
+        st.session_state.agent_executor = build_agent()
+
+# =========================
+# PDF FUNCTIONS
+# =========================
+@st.cache_data
+def leer_pdf(ruta):
     with open(ruta, "rb") as f:
         return f.read()
 
 
-@st.cache_data(show_spinner=False)
-def _render_pdf_page(ruta: str, pagina: int) -> tuple[bytes, int, int]:
-    with fitz.open(ruta) as documento:
-        total_paginas = documento.page_count
-        pagina_index = max(0, min(pagina - 1, total_paginas - 1))
-        page = documento.load_page(pagina_index)
-        pixmap = page.get_pixmap(matrix=fitz.Matrix(1.8, 1.8), alpha=False)
-        return pixmap.tobytes("png"), pagina_index + 1, total_paginas
+@st.cache_data
+def render_pdf_page(ruta, pagina):
+    with fitz.open(ruta) as doc:
+        total = doc.page_count
+        index = max(0, min(pagina - 1, total - 1))
+        page = doc.load_page(index)
+        pix = page.get_pixmap(matrix=fitz.Matrix(1.8, 1.8))
+        return pix.tobytes("png"), index + 1, total
 
 
-def mostrar_pdf(ruta: Path, pagina: int | None) -> None:
-    pagina_objetivo = pagina or 1
-    image_bytes, pagina_renderizada, total_paginas = _render_pdf_page(
-        str(ruta), pagina_objetivo
-    )
-    st.image(image_bytes, use_container_width=True)
-    st.caption(f"Showing page {pagina_renderizada} of {total_paginas}")
+def mostrar_pdf(ruta, pagina):
+    pagina = pagina or 1
+    img, pag, total = render_pdf_page(str(ruta), pagina)
+
+    st.image(img, use_container_width=True)
+    st.caption(f"Page {pag} of {total}")
+
     st.download_button(
         "Download PDF",
-        data=_leer_pdf(str(ruta)),
-        file_name=ruta.name,
-        mime="application/pdf",
-        use_container_width=True,
+        data=leer_pdf(str(ruta)),
+        file_name=ruta.name
     )
-    if pagina:
-        st.caption(f"📍 Jumping to page {pagina} (if your browser supports it)")
 
-
-if "pagina_actual" not in st.session_state:
-    st.session_state.pagina_actual = None
-
+# =========================
+# LAYOUT
+# =========================
 col_pdf, col_chat = st.columns([1, 1])
 
+# =========================
+# LEFT: PDF
+# =========================
 with col_pdf:
     st.subheader("📄 Document")
+
     pdfs = list(DATA_DIR.glob("*.pdf"))
+
     if pdfs:
         mostrar_pdf(pdfs[0], st.session_state.pagina_actual)
     else:
-        st.warning("No PDF found in data/. Put the file there.")
+        st.warning("No PDF found in data/")
 
+# =========================
+# RIGHT: CHAT
+# =========================
 with col_chat:
-    st.subheader("💬 Questions")
-    st.caption("🌐 English / Español • The agent answers only with what it finds in the document.")
+    st.subheader("💬 Chat")
+    st.caption("Ask questions about the GINA guideline")
 
-    if st.session_state.get("agent_session_version") != AGENT_SESSION_VERSION:
-        st.session_state.agent_executor = build_agent()
-        st.session_state.agent_session_version = AGENT_SESSION_VERSION
+    # mensaje inicial
+    if not st.session_state.historial:
+        st.info("💡 Try a quick question below")
 
-    if "agent_executor" not in st.session_state:
-        with st.spinner("Loading the agent..."):
-            st.session_state.agent_executor = build_agent()
-            st.session_state.agent_session_version = AGENT_SESSION_VERSION
+    # -------------------------
+    # QUICK QUESTIONS 🚀
+    # -------------------------
+    st.markdown("### ⚡ Quick questions")
 
-    if "historial" not in st.session_state:
-        st.session_state.historial = []
+    pregunta = None
 
-    chat_container = st.container(height=550)
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("🫁 What is asthma?"):
+            pregunta = "What is asthma?"
+
+        if st.button("💊 First line treatment?"):
+            pregunta = "What is the first line treatment for asthma?"
+
+    with col2:
+        if st.button("🚨 Asthma exacerbation management"):
+            pregunta = "How to act in an asthma exacerbation?"
+
+        if st.button("📊 Diagnosis criteria"):
+            pregunta = "How is asthma diagnosed?"
+
+    # -------------------------
+    # CHAT HISTORY
+    # -------------------------
+    chat_container = st.container(height=500)
+
     with chat_container:
-        for autor, mensaje in st.session_state.historial:
-            with st.chat_message(autor):
-                st.markdown(mensaje)
+        for role, msg in st.session_state.historial:
+            with st.chat_message(role):
+                st.markdown(msg)
 
-    pregunta = st.chat_input("Write your question about the document...")
+    # -------------------------
+    # INPUT
+    # -------------------------
+    user_input = st.chat_input("Write your question...")
 
+    if user_input:
+        pregunta = user_input
+
+    # =========================
+    # HANDLE QUESTION
+    # =========================
     if pregunta:
         st.session_state.historial.append(("user", pregunta))
+
         with chat_container:
             with st.chat_message("user"):
                 st.markdown(pregunta)
+
             with st.chat_message("assistant"):
                 with st.spinner("Thinking..."):
                     respuesta, pagina = preguntar(
-                        st.session_state.agent_executor, pregunta
+                        st.session_state.agent_executor,
+                        pregunta
                     )
+
                     st.markdown(respuesta)
+
                     if pagina:
-                        st.caption(f"📍 Found on page {pagina}")
+                        st.caption(f"📍 Source: page {pagina}")
+
         st.session_state.historial.append(("assistant", respuesta))
 
-        # Update the target page and rerun so the PDF iframe re-renders
-        # with the new #page=N fragment.
-        if pagina and pagina != st.session_state.pagina_actual:
+        if pagina:
             st.session_state.pagina_actual = pagina
             st.rerun()
+
+# =========================
+# STYLES
+# =========================
+st.markdown("""
+<style>
+.stChatMessage {
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 8px;
+}
+</style>
+""", unsafe_allow_html=True)

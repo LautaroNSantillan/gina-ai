@@ -1,0 +1,7 @@
+[theme]
+base="dark"
+primaryColor="#CBA6F7"            # violeta pastel
+backgroundColor="#1E1E2E"         # fondo oscuro suave
+secondaryBackgroundColor="#313244"
+textColor="#CDD6F4"               # blanco suave (no puro)
+font="sans serif"
