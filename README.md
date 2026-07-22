@@ -1,88 +1,206 @@
-# Alura Agente — Asistente RAG sobre el GINA 2026 Strategy Report
+# 🫁 GINA 2026 AI Agent — Medical RAG Assistant
 
-Agente de IA que responde preguntas en lenguaje natural sobre el
-*Global Strategy for Asthma Management and Prevention (GINA) 2026*,
-usando RAG (Retrieval-Augmented Generation) sobre el PDF oficial.
+<div align="center">
 
-<img src="https://drive.google.com/uc?export=view&id=1lNAVCmNf2yWzCtxeUBh_yMOdIKCbthma" alt="gina-ai">
+<a href="https://gina-ai.streamlit.app/">
+  <img src="https://static.streamlit.io/badges/streamlit_badge_black_white.svg" alt="Streamlit App">
+</a>
 
-<img src="https://drive.google.com/uc?export=view&id=1D_C3nR38_bNYoCAVotopY6Iqbx7TR4Gv" alt="gina-ai">
+<a href="https://www.aluracursos.com/">
+  <img src="https://img.shields.io/badge/Alura%20Latam-Tech%20AI%20Builder-blue?style=for-the-badge" alt="Alura Latam">
+</a>
 
-## Arquitectura
+<br>
 
+<img src="https://img.shields.io/badge/Python-3.10+-F6D049?style=for-the-badge&logo=python&logoColor=3776AB">
+<img src="https://img.shields.io/badge/LangChain-0.3-1C3C3C?style=for-the-badge">
+<img src="https://img.shields.io/badge/Streamlit-1.60-FF4B4B?style=for-the-badge&logo=streamlit">
+<img src="https://img.shields.io/badge/Google_GenAI-Gemini-8E75B2?style=for-the-badge&logo=google">
+<img src="https://img.shields.io/badge/Groq-Fast_AI-F55036?style=for-the-badge">
+<img src="https://img.shields.io/badge/HuggingFace-Embeddings-F9AB00?style=for-the-badge&logo=huggingface">
+<img src="https://img.shields.io/badge/FAISS-Vector_DB-0062FF?style=for-the-badge">
+
+</div>
+
+---
+
+> 🎓 Project developed as part of the **"Alura Latam Tech AI Builder"** challenge
+
+---
+
+## 🌐 Live Demo
+
+👉 https://gina-ai.streamlit.app/
+
+<div align="center">
+  <img src="https://drive.google.com/uc?export=view&id=1lNAVCmNf2yWzCtxeUBh_yMOdIKCbthma" width="45%">
+  <img src="https://drive.google.com/uc?export=view&id=1D_C3nR38_bNYoCAVotopY6Iqbx7TR4Gv" width="45%">
+</div>
+
+---
+
+## 📝 Description
+
+**GINA 2026 AI Agent** is an AI-powered assistant that answers natural language questions about the document:
+
+> *Global Strategy for Asthma Management and Prevention (GINA 2026)*
+
+It uses a **RAG (Retrieval-Augmented Generation)** architecture to ensure:
+
+- ✅ Evidence-based responses  
+- ❌ No hallucinations  
+
+---
+
+## ✨ Features
+
+- 🔒 Responses limited to the document  
+- 🧠 RAG with FAISS (local semantic search)  
+- 🛠️ Intelligent Tool Calling  
+- ⚡ Multi-LLM:
+  - Groq (fast)  
+  - Google Gemini (reasoning)  
+- 📊 Embeddings with HuggingFace  
+- 📖 **Dynamic PDF Navigation:** The interface splits the screen to display the original document alongside the chat. When generating a response, **the viewer automatically jumps to the exact page** from which the information was extracted, allowing instant source verification.  
+- 🔒 **Context-limited responses:** If the information is not in the document, the agent explicitly states it instead of inventing (zero hallucinations).  
+- 🛠️ **Intelligent Tool Calling:** Ability to decide whether to perform a targeted search or a general summary depending on the user’s question.  
+- 🚀 **Multi-Provider LLM:** Supports ultra-fast models via **Groq**, advanced reasoning with **Google GenAI (Gemini)**, and embedding processing using **HuggingFace**.  
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    A[GINA 2026 PDF] --> B[PyMuPDF Extraction]
+    B --> C[Chunking]
+    C --> D[HuggingFace Embeddings]
+    D --> E[FAISS Index]
+    E --> F[LangChain Agent]
+    F --> G[LLM Groq / Gemini]
+    G --> H[Streamlit UI]
 ```
-PDF (GINA 2026) → PyMuPDFLoader → chunks (RecursiveCharacterTextSplitter)
-    → embeddings (LM Studio, local) → FAISS (índice vectorial local)
-    → herramientas custom (buscar_en_documento, resumen_general_documento)
-    → agente orquestador (AgentExecutor + create_tool_calling_agent, LM Studio)
-    → interfaz interactiva (Streamlit)
-```
+---
 
-RAG puro y 100% local: el LLM y los embeddings corren en LM Studio en
-tu propia máquina (sin API keys ni internet), y el agente responde
-ÚNICAMENTE con información recuperada del PDF indexado. Si la
-respuesta no está en el documento, lo dice explícitamente en vez de
-inventar.
+## 🛠️ Tech Stack
 
-**Requisitos previos:** LM Studio instalado, con el servidor local
-iniciado (pestaña del servidor → "Start Server") y dos modelos
-cargados: uno de **chat** que soporte tool calling (Llama 3.x, Qwen2.5,
-Mistral recientes) y uno de **embeddings** (ej. nomic-embed-text).
+- langchain  
+- langchain-core  
+- langchain-groq  
+- langchain-google-genai  
+- langchain-huggingface  
+- faiss-cpu  
+- pymupdf  
+- streamlit  
+- python-dotenv  
+- pydantic  
+- numpy  
 
-- **Ingesta** (`src/ingest.py`): carga el PDF con PyMuPDF, lo trocea y
-  construye el índice FAISS (se guarda en `./faiss_index`, no hace
-  falta reprocesar el PDF en cada corrida).
-- **Herramientas** (`src/tools.py`): dos herramientas construidas de
-  cero con `@tool`: `buscar_en_documento` (búsquedas puntuales) y
-  `resumen_general_documento` (preguntas amplias/introductorias).
-- **Agente** (`src/agent.py`): orquesta ambas herramientas con
-  `create_tool_calling_agent` + `AgentExecutor`, decidiendo cuál usar
-  según la pregunta.
-- **Interfaz** (`src/streamlit_app.py`): chat interactivo en Streamlit.
+---
 
-## Ejemplos de preguntas que puede resolver
+## 💬 Examples
 
-- "¿Cuáles son los criterios GINA 2026 para clasificar el asma
-  difícil de tratar?"
-- "¿Qué cambios introduce esta edición respecto al step-up de
-  tratamiento en niños de 6 a 11 años?"
-- "¿De qué trata este documento?" (dispara la herramienta de resumen)
+### 🔎 Specific Query
+**User:**  
+> What are the criteria for difficult-to-treat asthma?
 
-*(Completar esta sección con preguntas y respuestas reales una vez
-que corras el agente — es parte de la entrega.)*
+**Agent:**  
+> It is defined as uncontrolled asthma despite medium-to-high dose ICS + another controller...
 
-## Instalación y uso local
+---
 
-1. Clonar el repo e instalar dependencias:
-   ```bash
-   pip install -r requirements.txt
-   ```
-2. Abrir LM Studio, cargar un modelo de chat y uno de embeddings, e
-   iniciar el servidor local (pestaña del servidor, botón "Start
-   Server"). Anotar el nombre exacto de cada modelo.
-3. Copiar `.env.example` a `.env` y completar `LMSTUDIO_CHAT_MODEL` y
-   `LMSTUDIO_EMBEDDING_MODEL` con esos nombres.
-4. Descargar el PDF y colocarlo en `data/`, por ejemplo:
-   `data/GINA-2026-Strategy-Report.pdf`
-5. Generar el índice FAISS (solo la primera vez, o si cambiás el
-   documento):
-   ```bash
-   python src/ingest.py --file data/GINA-2026-Strategy-Report.pdf
-   ```
-6. Correr la interfaz:
-   ```bash
-   streamlit run src/streamlit_app.py
-   ```
+### 👶 Pediatrics
+**User:**  
+> Rescue treatment in children aged 6–11 years
 
-## Deploy (pendiente)
+**Agent:**  
+> ICS-formoterol or SABA + ICS...
 
-Deploy en OCI Compute — completar con el enlace o captura de pantalla
-de la app corriendo en la nube una vez hecho ese paso del challenge.
+---
 
-## Notas
+### 📚 General
+**User:**  
+> What is the document about?
 
-- Documento fuente: GINA 2026 Strategy Report
-  (ginasthma.org). Se usa únicamente con fines educativos/demostrativos.
-- Este proyecto no reemplaza el criterio clínico ni las guías locales
-  (SAP, MSAL); es una herramienta de consulta rápida sobre el texto
-  del documento indexado.
+**Agent:**  
+> It is a global clinical guideline on asthma management...
+
+---
+
+## 🚀 Installation
+
+### 1. Clone
+
+    git clone https://github.com/LautaroNSantillan/gina-ai.git
+    cd gina-ai
+
+### 2. Environment
+
+    # Windows
+    python -m venv venv
+    venv\Scripts\activate
+
+    # Mac/Linux
+    python3 -m venv venv
+    source venv/bin/activate
+
+### 3. Dependencies
+
+    pip install -r requirements.txt
+
+---
+
+## 🔐 Environment Variables
+
+    cp .env.example .env
+
+Edit `.env`:
+
+    GOOGLE_API_KEY=your_api_key
+    GROQ_API_KEY=your_api_key
+
+---
+
+## ⚠️ FAISS in Deployment
+
+If you use Streamlit Cloud:
+
+- ❌ It does not work without the index  
+- ✔️ Options:
+  - upload `/faiss_index`  
+  - generate at runtime  
+  - fallback without FAISS  
+
+---
+
+## 🧠 Ingestion
+
+    python src/ingest.py --file data/GINA-2026-Strategy-Report.pdf
+
+Generates:
+
+    faiss_index/
+     ├── index.faiss
+     ├── index.pkl
+
+---
+
+## ▶️ Run
+
+    streamlit run src/streamlit_app.py
+
+👉 http://localhost:8501  
+
+---
+
+## ⚠️ Disclaimer
+
+- Educational project  
+- Not a medical device  
+- Does not replace clinical judgment  
+- Source: https://ginasthma.org  
+
+---
+## 👨‍💻 Author
+
+**Lautaro Santillán 🚀**
