@@ -37,6 +37,24 @@ If the information does not appear in the tool results, say so
 explicitly instead of inventing or filling in missing details.
 Respond clearly and cite the PDF page when available."""
 
+TRANSLATION_TO_EN_PROMPT = """Translate the user's text to natural,
+clear English.
+
+Rules:
+- Output only the translation.
+- Preserve meaning exactly.
+- Preserve numbers, page references, names, and quotes.
+- Do not add explanations."""
+
+TRANSLATION_TO_ES_PROMPT = """Traduce el texto al español natural y
+claro.
+
+Reglas:
+- Devuelve solo la traducción.
+- Mantén exactamente el significado.
+- Conserva números, referencias de página, nombres y citas.
+- No agregues explicaciones."""
+
 
 @dataclass
 class ToolAction:
@@ -47,12 +65,60 @@ class ToolAction:
 class ToolCallingAgent:
     def __init__(self, llm: ChatOpenAI):
         self._llm = llm.bind_tools(TOOLS)
+        self._translator = llm
         self._tools = {tool.name: tool for tool in TOOLS}
 
+    def _translate(self, text: str, target_language: str) -> str:
+        if target_language == "en":
+            prompt = TRANSLATION_TO_EN_PROMPT
+        else:
+            prompt = TRANSLATION_TO_ES_PROMPT
+
+        response = self._translator.invoke(
+            [
+                SystemMessage(content=prompt),
+                HumanMessage(content=text),
+            ]
+        )
+        return response.content.strip()
+
+    def _looks_spanish(self, text: str) -> bool:
+        lowered = f" {text.lower()} "
+        markers = (
+            " ¿",
+            " ¡",
+            " á",
+            " é",
+            " í",
+            " ó",
+            " ú",
+            " ñ",
+            " el ",
+            " la ",
+            " de ",
+            " que ",
+            " y ",
+            " en ",
+            " para ",
+            " con ",
+            " por ",
+            " los ",
+            " las ",
+            " del ",
+            " al ",
+        )
+        return any(marker in lowered for marker in markers)
+
     def invoke(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        user_input = inputs["input"]
+        input_is_spanish = self._looks_spanish(user_input)
+        translated_input = (
+            self._translate(user_input, "en") if input_is_spanish else user_input
+        )
+
         messages = [
             SystemMessage(content=SYSTEM_PROMPT),
-            HumanMessage(content=inputs["input"]),
+            HumanMessage(content=translated_input),
         ]
         intermediate_steps: list[tuple[ToolAction, str]] = []
 
@@ -80,7 +146,7 @@ class ToolCallingAgent:
                 )
 
         return {
-            "output": "No pude completar la respuesta dentro del límite de herramientas.",
+            "output": "I couldn't complete the answer within the tool limit.",
             "intermediate_steps": intermediate_steps,
         }
 
@@ -114,4 +180,7 @@ def preguntar(agent_executor: ToolCallingAgent, pregunta: str) -> tuple[str, int
     or None if it could not be determined)."""
     resultado = agent_executor.invoke({"input": pregunta})
     pagina = _primera_pagina_encontrada(resultado.get("intermediate_steps", []))
-    return resultado["output"], pagina
+    respuesta = resultado["output"]
+    if agent_executor._looks_spanish(pregunta):
+        respuesta = agent_executor._translate(respuesta, "es")
+    return respuesta, pagina

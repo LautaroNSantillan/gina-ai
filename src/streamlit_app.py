@@ -18,7 +18,9 @@ import streamlit as st
 from agent import build_agent, preguntar
 
 st.set_page_config(page_title="Alura Agent - GINA 2026", page_icon="🫁", layout="wide")
+st.caption("English / Español")
 
+AGENT_SESSION_VERSION = "2026-07-22-1"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
@@ -73,9 +75,14 @@ with col_chat:
     st.subheader("💬 Questions")
     st.caption("The agent answers only with what it finds in the document.")
 
+    if st.session_state.get("agent_session_version") != AGENT_SESSION_VERSION:
+        st.session_state.agent_executor = build_agent()
+        st.session_state.agent_session_version = AGENT_SESSION_VERSION
+
     if "agent_executor" not in st.session_state:
         with st.spinner("Loading the agent..."):
             st.session_state.agent_executor = build_agent()
+            st.session_state.agent_session_version = AGENT_SESSION_VERSION
 
     if "historial" not in st.session_state:
         st.session_state.historial = []
