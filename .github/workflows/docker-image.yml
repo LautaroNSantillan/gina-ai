@@ -1,4 +1,4 @@
-name: Build and Push Docker Image
+name: Docker Image CI
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
 
 jobs:
   build:
+
     runs-on: ubuntu-latest
 
     permissions:
@@ -13,11 +14,9 @@ jobs:
       packages: write
 
     steps:
+
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Convert repository owner to lowercase
-        run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}/gina-ai:latest" >> $GITHUB_ENV
 
       - name: Login to GHCR
         uses: docker/login-action@v3
@@ -26,9 +25,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
+      - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: ${{ env.IMAGE_NAME }}
+          tags: ghcr.io/lautaronsantillan/gina-ai:latest
